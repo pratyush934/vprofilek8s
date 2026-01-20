@@ -1,0 +1,73 @@
+Copy to BlackBoxapiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: vprodb
+  labels:
+    app: vprodb
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: vprodb
+  template:
+    metadata:
+      labels:
+        app: vprodb
+    spec:
+      terminationGracePeriodSeconds: 30
+      initContainers:
+      - name: busybox
+        image: busybox:latest
+        imagePullPolicy: IfNotPresent
+        command: ['sh', '-c', 'rm -rf /var/lib/mysql/lost+found']
+        volumeMounts:
+        - name: vpro-db-data
+          mountPath: /var/lib/mysql
+      containers:
+      - name: vprodb
+        image: vprocontainers/vprofiledb
+        imagePullPolicy: Always
+        ports:
+        - name: vprodb-port
+          containerPort: 3306
+        env:
+        - name: MYSQL_ROOT_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: my-secret
+              key: db-pass
+        resources:
+          requests:
+            memory: "256Mi"
+            cpu: "250m"
+          limits:
+            memory: "512Mi"
+            cpu: "500m"
+        readinessProbe:
+          exec:
+            command:
+            - mysqladmin
+            - ping
+            - -h
+            - localhost
+          initialDelaySeconds: 30
+          periodSeconds: 10
+          timeoutSeconds: 5
+        livenessProbe:
+          exec:
+            command:
+            - mysqladmin
+            - ping
+            - -h
+            - localhost
+          initialDelaySeconds: 60
+          periodSeconds: 20
+          timeoutSeconds: 5
+        volumeMounts:
+        - name: vpro-db-data
+          mountPath: /var/lib/mysql
+      volumes:
+      - name: vpro-db-data
+        persistentVolumeClaim:
+          claimName: dv-pvc-claim
+
